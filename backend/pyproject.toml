@@ -1,0 +1,30 @@
+[project]
+name = "vichar-backend"
+version = "0.1.0"
+description = "Group buying backend for big-ticket items"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "anthropic>=0.40",
+    "fastapi>=0.115",
+    "langgraph>=1.2.19",
+    "psycopg[binary]>=3.2",
+    "pydantic-settings>=2.5",
+    "pyjwt>=2.9",
+    "python-multipart>=0.0.33",
+    "sqlalchemy>=2.0",
+    "uvicorn[standard]>=0.30",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27",
+    "pytest>=8.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+package = false

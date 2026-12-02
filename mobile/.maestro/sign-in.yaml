@@ -1,0 +1,8 @@
+# Set OTP to the value of VICHAR_DEV_OTP: maestro test -e OTP=... .maestro/sign-in.yaml
+appId: host.exp.Exponent
+---
+- tapOn: "Phone number"
+- inputText: "9800000099"
+- tapOn: "Send one-time code"
+- inputText: ${OTP}
+- tapOn: "Verify and continue"

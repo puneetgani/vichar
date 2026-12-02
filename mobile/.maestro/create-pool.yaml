@@ -1,0 +1,12 @@
+# Run with Expo Go open on the project: maestro test .maestro/create-pool.yaml
+# Needs a signed-in user, and creates a real pool.
+appId: host.exp.Exponent
+---
+- tapOn: "Start a pool"
+- tapOn: "What do you want to buy?"
+- inputText: "Maestro test pool"
+- tapOn: "City"
+- inputText: "Pune"
+- hideKeyboard
+- tapOn: "Create pool"
+- assertVisible: "Your pool is live"
