@@ -1,11 +1,57 @@
-# Toli
+# Toli (Vichar)
 
-Group buying for big-ticket items. People post what they want to buy, others join, and the group approaches sellers together. See [docs/design.md](docs/design.md) for what v1 covers and what it leaves out.
+[![Python](https://img.shields.io/badge/python-3.12+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Expo](https://img.shields.io/badge/expo-58-000020?logo=expo&logoColor=white)](https://expo.dev/)
 
-- `backend/`: FastAPI and Postgres
-- `mobile/`: React Native with Expo
+Group buying for big-ticket items. People post what they want to buy, others join the pool, and the group approaches sellers together.
 
-## Run it
+## Overview
+
+Toli is a FastAPI and Postgres backend plus a React Native (Expo) app. v1 covers pool creation, joining via a code or a public web page, chat, quotes, seller applications, and optional AI replies. See [docs/design.md](docs/design.md) for the product scope.
+
+## Features
+
+- Pools for a planned purchase, with join codes and a public `/p/<code>` page
+- Phone sign-in (a fixed local OTP in development; no SMS provider is wired up)
+- Chat, quotes, seller applications, and file uploads
+- Optional Claude replies via an Anthropic API key or Microsoft Foundry
+- Seller verification helper and a demo-data seeder
+- Alembic-managed schema, health/readiness endpoints, and backend/mobile tests
+- Maestro flows under `mobile/.maestro`
+
+## Tech stack
+
+- Backend: Python 3.12+, FastAPI, SQLAlchemy, Alembic, Postgres 17, Pydantic Settings, PyJWT, uvicorn, uv
+- Optional AI: Anthropic (direct or Microsoft Foundry), LangGraph
+- Mobile: Expo 58, React Native, Expo Router, TanStack Query, TypeScript
+- Docker Compose for local Postgres only
+
+## Project structure
+
+```
+.
+├── docker-compose.yml
+├── backend/
+│   ├── app/main.py          # FastAPI app
+│   ├── app/config.py        # Settings from environment
+│   ├── app/routers/         # HTTP API
+│   ├── migrations/          # Alembic
+│   ├── scripts/             # seed_demo, verify_seller
+│   ├── tests/
+│   ├── pyproject.toml
+│   └── .env.example
+├── mobile/
+│   ├── src/app/             # Expo Router screens
+│   ├── package.json
+│   └── .env.example
+└── docs/design.md
+```
+
+The API is served under `/api/v1`. Errors use `{ "error": { "code", "message" } }`. `/health` checks the process; `/ready` also checks the database.
+
+## Setup
+
+**Prerequisites:** Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js and npm, Docker, and (for the iOS simulator) Xcode.
 
 Start Postgres:
 
@@ -13,84 +59,73 @@ Start Postgres:
 docker compose up -d --wait
 ```
 
-Set up the backend once, then fill in `VICHAR_JWT_SECRET` in `backend/.env` (`openssl rand -hex 32`):
+Configure the backend (generate a JWT secret with `openssl rand -hex 32` and paste it into `VICHAR_JWT_SECRET`):
 
 ```bash
 cp backend/.env.example backend/.env
 ```
 
-Start the backend:
+Variables in `backend/.env.example`:
 
 ```bash
-uv --directory backend run uvicorn app.main:app --port 8020
+VICHAR_DATABASE_URL=postgresql+psycopg://vichar:changeme@127.0.0.1:5432/vichar
+VICHAR_JWT_SECRET=                 # required, at least 32 characters
+VICHAR_DEV_OTP=000000              # local sign-in only; leave empty in production
+VICHAR_ENVIRONMENT=development     # production refuses a dev OTP and open API docs
+VICHAR_ENABLE_DOCS=false           # set true to use /docs locally
+VICHAR_PUBLIC_BASE_URL=http://127.0.0.1:8020
+ANTHROPIC_API_KEY=                 # optional
+ANTHROPIC_FOUNDRY_API_KEY=         # optional, use with the resource below
+ANTHROPIC_FOUNDRY_RESOURCE=
+VICHAR_AI_MODEL=claude-opus-5-5    # Foundry deployment name when using Foundry
 ```
 
-The schema is managed by Alembic, and the app no longer creates tables itself. Run this before starting the backend, and after pulling changes:
+The Compose file uses the same local Postgres password (`changeme`) as the example URL. That value is for local development only.
+
+Mobile:
+
+```bash
+cp mobile/.env.example mobile/.env
+# EXPO_PUBLIC_API_URL=http://127.0.0.1:8020
+# Optional: EXPO_PUBLIC_WEB_URL for public join-link previews
+```
+
+Apply migrations, then run the API:
 
 ```bash
 uv --directory backend run alembic upgrade head
+uv --directory backend run uvicorn app.main:app --port 8020
 ```
 
-After changing `backend/app/models.py`, generate a migration and read it before running it:
-
-```bash
-uv --directory backend run alembic revision --autogenerate -m "describe the change"
-```
-
-Autogenerate misses extensions and sequences, so add those by hand. `tests/test_migrations.py` fails if a model changes without a migration.
-
-Set up the app once:
+Install and start the app (`--legacy-peer-deps` is required because of the Expo template's React versions):
 
 ```bash
 npm --prefix mobile install --legacy-peer-deps
-```
-
-`--legacy-peer-deps` is needed because the Expo template's `react` and `react-dom` versions conflict.
-
-Start the app in the iOS simulator:
-
-```bash
 cd mobile && npx expo start --ios
 ```
 
 Sign in with any 10-digit number and the code in `VICHAR_DEV_OTP`. No SMS is sent.
 
-After adding a package, restart Metro with `npx expo start --clear`.
+To use a physical phone, set `EXPO_PUBLIC_API_URL` to your computer's LAN address and start the backend with `--host 0.0.0.0` — only on a network you trust, because the dev OTP is a fixed code.
 
-The API lives under `/api/v1`, and every error has the shape `{ "error": { "code", "message" } }`. Set `VICHAR_ENABLE_DOCS=true` to browse it at `/docs` locally. `/health` says the process is running, and `/ready` also checks the database. Paths in API responses, such as `cover_url`, are relative to `/api/v1`.
-
-The app reaches the backend at `EXPO_PUBLIC_API_URL` in `mobile/.env`. To use a real phone, set it to your computer's LAN address and add `--host 0.0.0.0` to the backend command. That exposes a server with a fixed sign-in code to your network, so only do it on a network you trust.
-
-Shared links open a web page at `/p/<code>`, so people can join without the app. Set `VICHAR_PUBLIC_BASE_URL` in `backend/.env` and `EXPO_PUBLIC_WEB_URL` in `mobile/.env` to the public address. WhatsApp can only show a preview for an address it can reach.
-
-Sellers apply in the app. After a person has reviewed the business, verify it with:
+## Usage
 
 ```bash
-uv --directory backend run python -m scripts.verify_seller +919800000001
-```
+# After a model change, generate a migration and read it before applying
+uv --directory backend run alembic revision --autogenerate -m "describe the change"
 
-Set `ANTHROPIC_API_KEY` in `backend/.env` for real AI replies, or `ANTHROPIC_FOUNDRY_API_KEY`, `ANTHROPIC_FOUNDRY_RESOURCE` and `VICHAR_AI_MODEL` to use Microsoft Foundry. Without either, the AI uses template messages and seller research is off.
+# Optional demo pools for the signed-in user
+uv --directory backend run python -m scripts.seed_demo "Your Name"
 
-To see every state of the app, sign in once, then fill the local database with demo pools for your user:
+# After reviewing a seller application
+uv --directory backend run python -m scripts.verify_seller +91XXXXXXXXXX
 
-```bash
-uv --directory backend run python -m scripts.seed_demo "Puneet"
-```
-
-It can be run again, and it leaves other pools alone. The sellers in its sample reports are made up.
-
-## Check it
-
-Backend tests run against the `vichar_test` database, so Postgres must be running:
-
-```bash
+# Tests (Postgres must be running; backend tests use the vichar_test database)
 uv --directory backend run pytest -q
-```
-
-Mobile lint, types and tests:
-
-```bash
 cd mobile && npx expo lint && npx tsc --noEmit && npm test
 ```
 
-Flows for [Maestro](https://maestro.dev) are in `mobile/.maestro`. They need Maestro installed and a running simulator or phone.
+Without an Anthropic or Foundry key, AI replies fall back to templates and seller research is off.
+
+
+Created by [Puneet Gani](https://github.com/puneetgani).
